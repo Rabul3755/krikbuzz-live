@@ -9,7 +9,7 @@ const authenticate = (
   next: NextFunction
 ): void => {
   const authorization = req.headers.authorization;
-
+ 
   if (!authorization?.startsWith("Bearer ")) {
     res.status(401).json({
       success: false,
@@ -17,8 +17,9 @@ const authenticate = (
     });
     return;
   }
-
+  
   const token = authorization.split(" ")[1];
+  console.log(token)
   const secret = process.env.JWT_SECRET;
 
   if (!secret) {
