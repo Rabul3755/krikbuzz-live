@@ -19,7 +19,6 @@ const authenticate = (
   }
   
   const token = authorization.split(" ")[1];
-  console.log(token)
   const secret = process.env.JWT_SECRET;
 
   if (!secret) {
