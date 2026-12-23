@@ -1,4 +1,3 @@
-
 import mongoose, { Document, Schema } from "mongoose";
 
 export type MatchStatus = "upcoming" | "live" | "completed";
@@ -12,6 +11,7 @@ export interface IMatch extends Document {
   runs: number;
   wickets: number;
   legalBalls: number;
+  totalDeliveries: number;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -61,8 +61,12 @@ const matchSchema = new Schema<IMatch>(
       min: 0,
       max: 10,
     },
-
     legalBalls: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+    totalDeliveries: {
       type: Number,
       default: 0,
       min: 0,
@@ -70,7 +74,7 @@ const matchSchema = new Schema<IMatch>(
   },
   {
     timestamps: true,
-  }
+  },
 );
 
 const Match = mongoose.model<IMatch>("Match", matchSchema);
