@@ -101,7 +101,7 @@ const LiveScoreboard = ({ matchId, initialScore }: Props) => {
   return (
     <section className="overflow-hidden rounded-2xl bg-white shadow-lg">
       {/* Header */}
-      <div className="flex items-center justify-between bg-gradient-to-r from-emerald-700 to-green-600 px-6 py-5 text-white">
+      <div className="flex items-center justify-between bg-linear-to-r from-emerald-700 to-green-600 px-6 py-5 text-white">
         <div>
           <p className="text-sm font-medium text-green-100">
             {score.title}
