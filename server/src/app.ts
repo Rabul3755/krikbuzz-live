@@ -1,4 +1,5 @@
 
+import "dotenv/config";
 import express from "express";
 import cors from "cors";
 import healthRouter from "./routes/health.routes";
@@ -6,12 +7,21 @@ import authRouter from "./routes/auth.routes";
 import simulatorRouter from "./routes/simulator.routes";
 import matchRoutes from "./routes/match.routes";
 import adminMatchRoutes from "./routes/adminMatch.routes";
+import { getAllowedOrigins } from "./config/cors";
 
 const app = express();
+const allowedOrigins = getAllowedOrigins();
 
 app.use(
   cors({
-    origin: process.env.CLIENT_URL,
+    origin(origin, callback) {
+      if (!origin || allowedOrigins.includes(origin)) {
+        callback(null, true);
+        return;
+      }
+
+      callback(new Error("Origin not allowed by CORS"));
+    },
   })
 );
 

@@ -1,11 +1,11 @@
-
 import type { Request, Response } from "express";
 import mongoose from "mongoose";
 import simulateNextBall from "../services/demoSimulator";
+import { getIO } from "../socket/socket";
 
 const simulateBall = async (
   req: Request<{ matchId: string }>,
-  res: Response
+  res: Response,
 ): Promise<void> => {
   try {
     const { matchId } = req.params;
@@ -19,6 +19,46 @@ const simulateBall = async (
     }
 
     const result = await simulateNextBall(matchId);
+    const io = getIO();
+    const canonicalMatchId = result.matchId;
+    const roomName = `match:${canonicalMatchId}`;
+
+    io.to(roomName).emit("match:scoreUpdate", {
+      matchId: canonicalMatchId,
+      title: result.match.title,
+      teamA: result.match.teamA,
+      teamB: result.match.teamB,
+      status: result.match.status,
+      currentInnings: result.match.currentInnings,
+      runs: result.match.runs,
+      wickets: result.match.wickets,
+      legalBalls: result.match.legalBalls,
+      totalDeliveries: result.match.totalDeliveries,
+    });
+
+    const ball = result.ball as {
+      _id: mongoose.Types.ObjectId;
+      matchId: mongoose.Types.ObjectId;
+      sequence: number;
+      innings: number;
+      overNumber: number;
+      ballNumber: number;
+      batter: string;
+      bowler: string;
+      batterRuns: number;
+      extraRuns: number;
+      extraType: "none" | "wide" | "no-ball" | "bye" | "leg-bye";
+      totalRuns: number;
+      isWicket: boolean;
+      wicketType?: string;
+      isLegalDelivery: boolean;
+    };
+
+    io.to(roomName).emit("match:ballUpdate", {
+      ...ball,
+      _id: ball._id.toString(),
+      matchId: canonicalMatchId,
+    });
 
     res.status(200).json({
       success: true,
