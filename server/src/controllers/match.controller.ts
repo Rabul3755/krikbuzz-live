@@ -2,6 +2,7 @@ import { Request, Response } from "express";
 import mongoose from "mongoose";
 import Match from "../models/match.model";
 import Ball from "../models/ball.model";
+import { getIO } from "../socket/socket";
 
 // GET /api/matches
 export const getAllMatches = async (
@@ -206,7 +207,15 @@ export const startMatch = async (
   res: Response
 ): Promise<void> => {
   try {
-    const { matchId } = req.params;
+    const matchIdParam = req.params.matchId;
+    if (typeof matchIdParam !== "string") {
+      res.status(400).json({
+        success: false,
+        message: "Invalid match ID",
+      });
+      return;
+    }
+    const matchId = matchIdParam;
 
     if (!mongoose.isValidObjectId(matchId)) {
       res.status(400).json({
@@ -237,6 +246,11 @@ export const startMatch = async (
     match.status = "live";
     await match.save();
 
+    getIO().to(`match:${matchId}`).emit("match:statusUpdate", {
+      matchId,
+      status: "live",
+    });
+
     res.status(200).json({
       success: true,
       message: "Match started successfully",
@@ -256,7 +270,15 @@ export const completeMatch = async (
   res: Response
 ): Promise<void> => {
   try {
-    const { matchId } = req.params;
+    const matchIdParam = req.params.matchId;
+    if (typeof matchIdParam !== "string") {
+      res.status(400).json({
+        success: false,
+        message: "Invalid match ID",
+      });
+      return;
+    }
+    const matchId = matchIdParam;
 
     if (!mongoose.isValidObjectId(matchId)) {
       res.status(400).json({
@@ -286,6 +308,11 @@ export const completeMatch = async (
 
     match.status = "completed";
     await match.save();
+
+    getIO().to(`match:${matchId}`).emit("match:statusUpdate", {
+      matchId,
+      status: "completed",
+    });
 
     res.status(200).json({
       success: true,
