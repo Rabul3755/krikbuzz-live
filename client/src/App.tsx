@@ -1,21 +1,31 @@
-import { BrowserRouter, Routes, Route } from "react-router-dom";
 
-import Navbar from "./components/Navbar";
+import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
+
 import Home from "./pages/Home";
 import MatchDetails from "./pages/MatchDetails";
-
+import AdminDashboard from "./pages/AdminDashboard";
+import CreateMatch from "./pages/CreateMatch";
+import Login from "./pages/Login";
 const App = () => {
   return (
     <BrowserRouter>
-      <Navbar />
-
       <Routes>
+        {/* Public routes */}
+        
         <Route path="/" element={<Home />} />
+        <Route path="/matches/:matchId" element={<MatchDetails />} />
+        <Route path="/login" element={<Login />} />
+        {/* Admin routes */}
+        <Route path="/admin" element={<AdminDashboard />} />
+        <Route path="/admin/create-match" element={<CreateMatch />} />
 
         <Route
-          path="/matches/:matchId"
-          element={<MatchDetails />}
+          path="/admin/matches"
+          element={<Navigate to="/admin" replace />}
         />
+
+        {/* Unknown routes */}
+        <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </BrowserRouter>
   );
