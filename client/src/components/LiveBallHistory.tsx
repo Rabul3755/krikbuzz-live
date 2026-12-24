@@ -9,27 +9,59 @@ interface Props {
   matchId: string;
 }
 
+const mergeBalls = (balls: Ball[], additions: Ball[]): Ball[] => {
+  const byId = new Map<string, Ball>();
+  for (const ball of [...balls, ...additions]) {
+    byId.set(ball._id, ball);
+  }
+  return [...byId.values()].sort((a, b) => b.sequence - a.sequence);
+};
+
 const LiveBallHistory = ({ matchId }: Props) => {
   const [balls, setBalls] = useState<Ball[]>([]);
 
   useEffect(() => {
+    const serverUrl =
+      import.meta.env.VITE_SERVER_URL || "http://localhost:5000";
+
+    const synchronizeHistory = async () => {
+      try {
+        const response = await fetch(
+          `${serverUrl}/api/matches/${matchId}/balls`
+        );
+        if (!response.ok) return;
+        const data = await response.json() as {
+          success: boolean;
+          balls: Ball[];
+        };
+        setBalls((previous) => mergeBalls(previous, data.balls));
+      } catch {
+        // Keep socket/history state if persisted history is temporarily unavailable.
+      }
+    };
+
     const handleBallUpdate = (newBall: Ball) => {
       if (newBall.matchId !== matchId) return;
 
       setBalls((previousBalls) => {
-        if (previousBalls.some((ball) => ball._id === newBall._id)) {
-          return previousBalls;
-        }
-
-        return [newBall, ...previousBalls];
+        return mergeBalls(previousBalls, [newBall]);
       });
     };
 
+    const handleJoined = (payload: { matchId: string }) => {
+      if (payload.matchId === matchId) {
+        void synchronizeHistory();
+      }
+    };
+
+    void synchronizeHistory();
     const unsubscribeRoom = subscribeToMatchRoom(matchId);
     socket.on("match:ballUpdate", handleBallUpdate);
+    socket.on("match:joined", handleJoined);
 
     return () => {
       socket.off("match:ballUpdate", handleBallUpdate);
+      socket.off("match:joined", handleJoined);
       unsubscribeRoom();
     };
   }, [matchId]);

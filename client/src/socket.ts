@@ -19,10 +19,9 @@ export const subscribeToMatchRoom = (matchId: string): (() => void) => {
   );
 
   const join = () => socket.emit("match:join", matchId);
+  socket.on("connect", join);
   if (socket.connected) {
     join();
-  } else {
-    socket.once("connect", join);
   }
 
   let subscribed = true;

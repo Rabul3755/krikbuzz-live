@@ -1,5 +1,5 @@
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { socket, subscribeToMatchRoom } from "../socket";
 
 interface Scoreboard {
@@ -26,10 +26,16 @@ const formatOvers = (legalBalls: number) => {
 
 const LiveScoreboard = ({ matchId, initialScore }: Props) => {
   const [score, setScore] = useState(initialScore);
+  const updateVersionRef = useRef(0);
 
   useEffect(() => {
+    const bumpVersion = () => {
+      updateVersionRef.current += 1;
+    };
+
     const handleScoreUpdate = (updatedScore: Scoreboard) => {
       if (updatedScore.matchId === matchId) {
+        bumpVersion();
         setScore(updatedScore);
       }
     };
@@ -39,6 +45,7 @@ const LiveScoreboard = ({ matchId, initialScore }: Props) => {
       status: Scoreboard["status"];
     }) => {
       if (statusUpdate.matchId === matchId) {
+        bumpVersion();
         setScore((previous) => ({
           ...previous,
           status: statusUpdate.status,
@@ -46,20 +53,50 @@ const LiveScoreboard = ({ matchId, initialScore }: Props) => {
       }
     };
 
+    const handleJoined = (payload: { matchId: string }) => {
+      if (payload.matchId !== matchId) return;
+      const versionAtRequest = updateVersionRef.current;
+      const serverUrl =
+        import.meta.env.VITE_SERVER_URL || "http://localhost:5000";
+
+      void fetch(`${serverUrl}/api/matches/${matchId}/scoreboard`)
+        .then((response) => {
+          if (!response.ok) throw new Error("Failed to fetch scoreboard");
+          return response.json() as Promise<{
+            success: boolean;
+            scoreboard: Scoreboard;
+          }>;
+        })
+        .then((data) => {
+          if (updateVersionRef.current === versionAtRequest) {
+            setScore(data.scoreboard);
+          }
+        })
+        .catch(() => {
+          // Keep the live/initial score if authoritative catch-up fails.
+        });
+    };
+
     const unsubscribeRoom = subscribeToMatchRoom(matchId);
     socket.on("match:scoreUpdate", handleScoreUpdate);
     socket.on("match:statusUpdate", handleStatusUpdate);
+    socket.on("match:joined", handleJoined);
 
     return () => {
       socket.off("match:scoreUpdate", handleScoreUpdate);
       socket.off("match:statusUpdate", handleStatusUpdate);
+      socket.off("match:joined", handleJoined);
       unsubscribeRoom();
     };
   }, [matchId]);
 
   useEffect(() => {
-    setScore(initialScore);
-  }, [initialScore, matchId]);
+    setScore((previous) =>
+      previous.status === initialScore.status
+        ? previous
+        : { ...previous, status: initialScore.status }
+    );
+  }, [initialScore.status]);
 
   return (
     <section className="overflow-hidden rounded-2xl bg-white shadow-lg">

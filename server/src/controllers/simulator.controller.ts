@@ -20,10 +20,11 @@ const simulateBall = async (
 
     const result = await simulateNextBall(matchId);
     const io = getIO();
-    const roomName = `match:${matchId}`;
+    const canonicalMatchId = result.matchId;
+    const roomName = `match:${canonicalMatchId}`;
 
     io.to(roomName).emit("match:scoreUpdate", {
-      matchId,
+      matchId: canonicalMatchId,
       title: result.match.title,
       teamA: result.match.teamA,
       teamB: result.match.teamB,
@@ -56,7 +57,7 @@ const simulateBall = async (
     io.to(roomName).emit("match:ballUpdate", {
       ...ball,
       _id: ball._id.toString(),
-      matchId: ball.matchId.toString(),
+      matchId: canonicalMatchId,
     });
 
     res.status(200).json({

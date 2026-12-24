@@ -1,7 +1,7 @@
 
 import LiveScoreboard from "./components/LiveScoreboard";
 import LiveBallHistory from "./components/LiveBallHistory";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { socket } from "./socket";
 
 interface InitialScore {
@@ -34,10 +34,23 @@ const App = () => {
   const [matchId, setMatchId] = useState("");
   const [initialScore, setInitialScore] = useState<InitialScore>();
   const [loadError, setLoadError] = useState("");
+  const selectedMatchIdRef = useRef("");
 
   useEffect(() => {
     socket.connect();
+    const handleStatusUpdate = (statusUpdate: {
+      matchId: string;
+      status: InitialScore["status"];
+    }) => {
+      if (statusUpdate.matchId !== selectedMatchIdRef.current) return;
+      setInitialScore((previous) =>
+        previous ? { ...previous, status: statusUpdate.status } : previous
+      );
+    };
+    socket.on("match:statusUpdate", handleStatusUpdate);
+
     return () => {
+      socket.off("match:statusUpdate", handleStatusUpdate);
       socket.disconnect();
     };
   }, []);
@@ -68,23 +81,19 @@ const App = () => {
           throw new Error("No matches found");
         }
 
-        const scoreboardResponse = await fetch(
-          `${serverUrl}/api/matches/${match._id}/scoreboard`,
-          { signal: controller.signal }
-        );
-        if (!scoreboardResponse.ok) {
-          throw new Error("Failed to fetch scoreboard");
-        }
-
-        const scoreboardData = await scoreboardResponse.json() as {
-          success: boolean;
-          scoreboard: InitialScore;
-        };
-
+        selectedMatchIdRef.current = match._id;
         setMatchId(match._id);
         setInitialScore({
-          ...scoreboardData.scoreboard,
           matchId: match._id,
+          title: match.title,
+          teamA: match.teamA,
+          teamB: match.teamB,
+          status: match.status,
+          currentInnings: match.currentInnings,
+          runs: match.runs,
+          wickets: match.wickets,
+          legalBalls: match.legalBalls,
+          totalDeliveries: match.totalDeliveries,
         });
       } catch (error) {
         if (error instanceof DOMException && error.name === "AbortError") {

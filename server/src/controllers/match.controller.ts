@@ -245,9 +245,10 @@ export const startMatch = async (
 
     match.status = "live";
     await match.save();
+    const canonicalMatchId = match.id;
 
-    getIO().to(`match:${matchId}`).emit("match:statusUpdate", {
-      matchId,
+    getIO().to(`match:${canonicalMatchId}`).emit("match:statusUpdate", {
+      matchId: canonicalMatchId,
       status: "live",
     });
 
@@ -308,9 +309,10 @@ export const completeMatch = async (
 
     match.status = "completed";
     await match.save();
+    const canonicalMatchId = match.id;
 
-    getIO().to(`match:${matchId}`).emit("match:statusUpdate", {
-      matchId,
+    getIO().to(`match:${canonicalMatchId}`).emit("match:statusUpdate", {
+      matchId: canonicalMatchId,
       status: "completed",
     });
 

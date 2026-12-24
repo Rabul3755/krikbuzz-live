@@ -79,8 +79,9 @@ const generateRandomDelivery = (): DeliveryInput => {
   };
 };
 
-const simulateNextBall = async (matchId: string) =>
-  withMatchLock(matchId, async () => {
+const simulateNextBall = async (matchId: string) => {
+  const canonicalMatchId = new mongoose.Types.ObjectId(matchId).toHexString();
+  return withMatchLock(canonicalMatchId, async () => {
     const session = await mongoose.startSession();
 
     try {
@@ -114,7 +115,7 @@ const simulateNextBall = async (matchId: string) =>
         | undefined;
 
       await session.withTransaction(async () => {
-        const match = await Match.findById(matchId).session(session);
+        const match = await Match.findById(canonicalMatchId).session(session);
 
         if (!match) {
           throw new Error("Match not found");
@@ -201,5 +202,6 @@ const simulateNextBall = async (matchId: string) =>
       await session.endSession();
     }
   });
+};
 
 export default simulateNextBall;
