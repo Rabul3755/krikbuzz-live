@@ -1,4 +1,3 @@
-
 import mongoose from "mongoose";
 import Match from "../models/match.model";
 import Ball from "../models/ball.model";
@@ -7,26 +6,35 @@ import {
   type DeliveryInput,
   type InningsScore,
 } from "./matchEngine";
+import { getIO } from "../socket/socket";
+import { DEMO_MATCH_ID } from "../constants/demoMatch";
+import { broadcastWebSocketBall } from "../socket/webSocket";
+
+const DEMO_INTERVAL_MS = 3000;
 
 const matchLocks = new Map<string, Promise<void>>();
 
 const withMatchLock = async <T>(
   matchId: string,
-  operation: () => Promise<T>
+  operation: () => Promise<T>,
 ): Promise<T> => {
   const previous = matchLocks.get(matchId) ?? Promise.resolve();
+
   let release!: () => void;
+
   const current = new Promise<void>((resolve) => {
     release = resolve;
   });
 
   matchLocks.set(matchId, current);
+
   await previous;
 
   try {
     return await operation();
   } finally {
     release();
+
     if (matchLocks.get(matchId) === current) {
       matchLocks.delete(matchId);
     }
@@ -36,7 +44,6 @@ const withMatchLock = async <T>(
 const generateRandomDelivery = (): DeliveryInput => {
   const random = Math.random();
 
-  // A wide occurs occasionally.
   if (random < 0.08) {
     return {
       batterRuns: 0,
@@ -46,7 +53,6 @@ const generateRandomDelivery = (): DeliveryInput => {
     };
   }
 
-  // A no-ball occurs occasionally.
   if (random < 0.12) {
     return {
       batterRuns: Math.random() < 0.5 ? 0 : 1,
@@ -56,7 +62,6 @@ const generateRandomDelivery = (): DeliveryInput => {
     };
   }
 
-  // A wicket occurs on a legal delivery.
   if (random < 0.18) {
     return {
       batterRuns: 0,
@@ -68,8 +73,8 @@ const generateRandomDelivery = (): DeliveryInput => {
   }
 
   const runOptions = [0, 0, 0, 1, 1, 2, 2, 3, 4, 4, 6];
-  const batterRuns =
-    runOptions[Math.floor(Math.random() * runOptions.length)];
+
+  const batterRuns = runOptions[Math.floor(Math.random() * runOptions.length)];
 
   return {
     batterRuns,
@@ -79,8 +84,42 @@ const generateRandomDelivery = (): DeliveryInput => {
   };
 };
 
+/**
+ * Creates the permanent demo match if it does not exist.
+ */
+export const ensureDemoMatch = async (): Promise<void> => {
+  await Match.findOneAndUpdate(
+    { _id: new mongoose.Types.ObjectId(DEMO_MATCH_ID) },
+    {
+      $setOnInsert: {
+        title: "KrikBuzz Live Demo",
+        teamA: "India",
+        teamB: "Australia",
+        status: "live",
+        currentInnings: 1,
+        runs: 0,
+        wickets: 0,
+        legalBalls: 0,
+        totalDeliveries: 0,
+        firstInningsRuns: 0,
+        target: 0,
+        result: "",
+        maxOvers: 20,
+      },
+    },
+    {
+      upsert: true,
+      new: true,
+      setDefaultsOnInsert: true,
+    },
+  );
+
+  console.log(`Demo match initialized: ${DEMO_MATCH_ID}`);
+};
+
 const simulateNextBall = async (matchId: string) => {
   const canonicalMatchId = new mongoose.Types.ObjectId(matchId).toHexString();
+
   return withMatchLock(canonicalMatchId, async () => {
     const session = await mongoose.startSession();
 
@@ -125,8 +164,36 @@ const simulateNextBall = async (matchId: string) => {
           throw new Error("Match is not live");
         }
 
-        if (match.wickets >= 10) {
-          throw new Error("The innings has ended");
+        // End-of-innings conditions.
+        const inningsEnded =
+          match.wickets >= 10 ||
+          match.legalBalls >= match.maxOvers * 6 ||
+          (match.currentInnings === 2 &&
+            match.target > 0 &&
+            match.runs >= match.target);
+
+        if (inningsEnded) {
+          if (match.currentInnings === 1) {
+            // First innings ends; second innings starts.
+            match.firstInningsRuns = match.runs;
+            match.target = match.runs + 1;
+            match.currentInnings = 2;
+          } else {
+            // Second innings ends; demo cycles into another match.
+            match.currentInnings = 1;
+            match.firstInningsRuns = 0;
+            match.target = 0;
+            match.result = "";
+          }
+
+          // Reset current innings score.
+          // totalDeliveries intentionally remains cumulative to keep
+          // the ball sequence increasing across innings.
+          match.runs = 0;
+          match.wickets = 0;
+          match.legalBalls = 0;
+
+          await match.save({ session });
         }
 
         const currentScore: InningsScore = {
@@ -202,6 +269,81 @@ const simulateNextBall = async (matchId: string) => {
       await session.endSession();
     }
   });
+};
+
+/**
+ * Starts the background demo simulator.
+ * This should be called only once after MongoDB is connected.
+ */
+export const startDemoSimulator = (): void => {
+  let simulationRunning = false;
+
+  console.log(`Demo simulator started. Interval: ${DEMO_INTERVAL_MS}ms`);
+
+  setInterval(() => {
+    if (simulationRunning) {
+      return;
+    }
+
+    simulationRunning = true;
+
+    void simulateNextBall(DEMO_MATCH_ID)
+      .then((result) => {
+        const io = getIO();
+        const roomName = `match:${result.matchId}`;
+
+        io.to(roomName).emit("match:scoreUpdate", {
+          matchId: result.matchId,
+          title: result.match.title,
+          teamA: result.match.teamA,
+          teamB: result.match.teamB,
+          status: result.match.status,
+          currentInnings: result.match.currentInnings,
+          runs: result.match.runs,
+          wickets: result.match.wickets,
+          legalBalls: result.match.legalBalls,
+          totalDeliveries: result.match.totalDeliveries,
+        });
+
+        const ball = result.ball as {
+          _id: mongoose.Types.ObjectId;
+          matchId: mongoose.Types.ObjectId;
+          sequence: number;
+          innings: number;
+          overNumber: number;
+          ballNumber: number;
+          batter: string;
+          bowler: string;
+          batterRuns: number;
+          extraRuns: number;
+          extraType: "none" | "wide" | "no-ball" | "bye" | "leg-bye";
+          totalRuns: number;
+          isWicket: boolean;
+          wicketType?: string;
+          isLegalDelivery: boolean;
+        };
+
+        io.to(roomName).emit("match:ballUpdate", {
+          ...ball,
+          _id: ball._id.toString(),
+          matchId: result.matchId,
+        });
+        broadcastWebSocketBall(
+          result.matchId,
+          ball as unknown as Record<string, unknown>,
+        );
+
+        console.log(
+          `Demo ball #${result.delivery.sequence}: ${result.score} (${result.overs} overs)`,
+        );
+      })
+      .catch((error: unknown) => {
+        console.error("Demo simulator error:", error);
+      })
+      .finally(() => {
+        simulationRunning = false;
+      });
+  }, DEMO_INTERVAL_MS);
 };
 
 export default simulateNextBall;

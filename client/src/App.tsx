@@ -1,4 +1,3 @@
-
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 
 import Home from "./pages/Home";
@@ -6,18 +5,20 @@ import MatchDetails from "./pages/MatchDetails";
 import AdminDashboard from "./pages/AdminDashboard";
 import CreateMatch from "./pages/CreateMatch";
 import Login from "./pages/Login";
+import LiveScoring from "./pages/LiveScoring";
 const App = () => {
   return (
     <BrowserRouter>
       <Routes>
         {/* Public routes */}
-        
+
         <Route path="/" element={<Home />} />
         <Route path="/matches/:matchId" element={<MatchDetails />} />
         <Route path="/login" element={<Login />} />
         {/* Admin routes */}
         <Route path="/admin" element={<AdminDashboard />} />
         <Route path="/admin/create-match" element={<CreateMatch />} />
+        <Route path="/admin/scoring/:matchId" element={<LiveScoring />} />
 
         <Route
           path="/admin/matches"

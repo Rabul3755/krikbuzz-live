@@ -40,6 +40,10 @@ export interface ServerToClientEvents {
   "match:scoreUpdate": (payload: ScoreUpdate) => void;
   "match:statusUpdate": (payload: StatusUpdate) => void;
   "match:ballUpdate": (payload: BallUpdate) => void;
+  "match:ballRemoved": (payload: {
+  matchId: string;
+  ballId: string;
+}) => void;
 }
 
 export interface ClientToServerEvents {

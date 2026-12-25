@@ -14,6 +14,10 @@ export interface IMatch extends Document {
   totalDeliveries: number;
   createdAt: Date;
   updatedAt: Date;
+  firstInningsRuns: number;
+  target: number;
+  result: string;
+  maxOvers: number;
 }
 
 const matchSchema = new Schema<IMatch>(
@@ -70,6 +74,30 @@ const matchSchema = new Schema<IMatch>(
       type: Number,
       default: 0,
       min: 0,
+    },
+
+    firstInningsRuns: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+
+    target: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+
+    result: {
+      type: String,
+      default: "",
+      trim: true,
+    },
+
+    maxOvers: {
+      type: Number,
+      default: 20,
+      min: 1,
     },
   },
   {

@@ -1,6 +1,6 @@
 
 import { startMatch, completeMatch } from "../../services/adminService";
-
+import { useNavigate } from "react-router-dom";
 interface Match {
   _id: string;
   title: string;
@@ -18,6 +18,7 @@ const MatchManagementTable = ({
   matches,
   onMatchUpdated,
 }: MatchManagementTableProps) => {
+  const navigate = useNavigate();
   const handleStartMatch = async (matchId: string) => {
     try {
       await startMatch(matchId);
@@ -92,12 +93,20 @@ const MatchManagementTable = ({
                     )}
 
                     {match.status === "live" && (
-                      <button
-                        onClick={() => handleCompleteMatch(match._id)}
-                        className="bg-red-600 text-white px-3 py-2 rounded-lg text-sm hover:bg-red-700"
-                      >
-                        Complete
-                      </button>
+                      <>
+                        <button
+                          onClick={() => handleCompleteMatch(match._id)}
+                          className="bg-red-600 text-white px-3 py-2 rounded-lg text-sm hover:bg-red-700"
+                        >
+                          Complete
+                        </button>
+                        <button
+                          onClick={() => navigate(`/admin/scoring/${match._id}`)}
+                          className="rounded-lg bg-blue-600 px-4 py-2 text-white hover:bg-blue-700"
+                        >
+                          Score
+                        </button>
+                      </>
                     )}
                   </div>
                 </td>
