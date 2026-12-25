@@ -1,8 +1,10 @@
+
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 
 import LiveScoreboard from "../components/LiveScoreboard";
 import LiveBallHistory from "../components/LiveBallHistory";
+import PredictionPanel from "../components/PredictionPanel";
 
 import { getMatchById } from "../services/matchService";
 import type { Match } from "../services/matchService";
@@ -82,6 +84,11 @@ const MatchDetails = () => {
           <LiveScoreboard
             matchId={matchId}
             initialScore={{ ...match, matchId }}
+          />
+
+          <PredictionPanel
+            matchId={matchId}
+            status={match.status}
           />
         </div>
 
