@@ -16,8 +16,7 @@ const Leaderboard = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  useEffect(() => {
-    const fetchLeaderboard = async () => {
+const fetchLeaderboard = async () => {
       try {
         const response = await fetch(`${API_URL}/api/leaderboard`);
         const data = await response.json();
@@ -45,8 +44,15 @@ const Leaderboard = () => {
       }
     };
 
+ useEffect(() => {
+  fetchLeaderboard();
+
+  const interval = setInterval(() => {
     fetchLeaderboard();
-  }, []);
+  }, 5000);
+
+  return () => clearInterval(interval);
+}, [fetchLeaderboard]);
 
   return (
     <section className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">

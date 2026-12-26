@@ -9,6 +9,7 @@ import PredictionPanel from "../components/PredictionPanel";
 import { getMatchById } from "../services/matchService";
 import type { Match } from "../services/matchService";
 import Leaderboard from "../components/Leaderboard";
+import AskMatch from "../components/AskMatch";
 
 const MatchDetails = () => {
   const { matchId } = useParams<{ matchId: string }>();
@@ -125,6 +126,7 @@ const MatchDetails = () => {
 
       <LiveBallHistory matchId={matchId} />
       <Leaderboard />
+      <AskMatch matchId={matchId} />
     </main>
   );
 };
