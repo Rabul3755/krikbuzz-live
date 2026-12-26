@@ -56,67 +56,91 @@ const LiveScoreboard = ({ matchId, initialScore }: Props) => {
     };
   }, [matchId]);
 
-  useEffect(() => {
-    const bumpVersion = () => {
-      updateVersionRef.current += 1;
-    };
+ useEffect(() => {
+  const serverUrl =
+    import.meta.env.VITE_SERVER_URL || "http://localhost:5000";
 
-    const handleScoreUpdate = (updatedScore: Scoreboard) => {
-      if (updatedScore.matchId === matchId) {
-        bumpVersion();
-        setScore(updatedScore);
+  let isActive = true;
+  let requestInProgress = false;
+
+  const fetchLatestScore = async () => {
+    if (requestInProgress) return;
+
+    requestInProgress = true;
+
+    try {
+      const response = await fetch(
+        `${serverUrl}/api/matches/${matchId}/scoreboard`,
+      );
+
+      if (!response.ok) {
+        throw new Error("Failed to fetch scoreboard");
       }
-    };
 
-    const handleStatusUpdate = (statusUpdate: {
-      matchId: string;
-      status: Scoreboard["status"];
-    }) => {
-      if (statusUpdate.matchId === matchId) {
-        bumpVersion();
-        setScore((previous) => ({
-          ...previous,
-          status: statusUpdate.status,
-        }));
+      const data = (await response.json()) as {
+        success: boolean;
+        scoreboard: Scoreboard;
+      };
+
+      if (isActive && data.success && data.scoreboard) {
+        setScore(data.scoreboard);
       }
-    };
+    } catch (error) {
+      console.error("[KrikBuzz] Scoreboard refresh failed:", error);
+    } finally {
+      requestInProgress = false;
+    }
+  };
 
-    const handleJoined = (payload: { matchId: string }) => {
-      if (payload.matchId !== matchId) return;
-      const versionAtRequest = updateVersionRef.current;
-      const serverUrl =
-        import.meta.env.VITE_SERVER_URL || "http://localhost:5000";
+  const handleScoreUpdate = (updatedScore: Scoreboard) => {
+    if (updatedScore.matchId === matchId) {
+      setScore(updatedScore);
+    }
+  };
 
-      void fetch(`${serverUrl}/api/matches/${matchId}/scoreboard`)
-        .then((response) => {
-          if (!response.ok) throw new Error("Failed to fetch scoreboard");
-          return response.json() as Promise<{
-            success: boolean;
-            scoreboard: Scoreboard;
-          }>;
-        })
-        .then((data) => {
-          if (updateVersionRef.current === versionAtRequest) {
-            setScore(data.scoreboard);
-          }
-        })
-        .catch(() => {
-          // Keep the live/initial score if authoritative catch-up fails.
-        });
-    };
+  const handleStatusUpdate = (statusUpdate: {
+    matchId: string;
+    status: Scoreboard["status"];
+  }) => {
+    if (statusUpdate.matchId === matchId) {
+      setScore((previous) => ({
+        ...previous,
+        status: statusUpdate.status,
+      }));
+    }
+  };
 
-    const unsubscribeRoom = subscribeToMatchRoom(matchId);
-    socket.on("match:scoreUpdate", handleScoreUpdate);
-    socket.on("match:statusUpdate", handleStatusUpdate);
-    socket.on("match:joined", handleJoined);
+  const handleJoined = (payload: { matchId: string }) => {
+    if (payload.matchId === matchId) {
+      void fetchLatestScore();
+    }
+  };
 
-    return () => {
-      socket.off("match:scoreUpdate", handleScoreUpdate);
-      socket.off("match:statusUpdate", handleStatusUpdate);
-      socket.off("match:joined", handleJoined);
-      unsubscribeRoom();
-    };
-  }, [matchId]);
+  const unsubscribeRoom = subscribeToMatchRoom(matchId);
+
+  socket.on("match:scoreUpdate", handleScoreUpdate);
+  socket.on("match:statusUpdate", handleStatusUpdate);
+  socket.on("match:joined", handleJoined);
+
+  // Fetch immediately
+  void fetchLatestScore();
+
+  // Automatically refresh every 3 seconds
+  const intervalId = window.setInterval(() => {
+    void fetchLatestScore();
+  }, 3000);
+
+  return () => {
+    isActive = false;
+    window.clearInterval(intervalId);
+
+    socket.off("match:scoreUpdate", handleScoreUpdate);
+    socket.off("match:statusUpdate", handleStatusUpdate);
+    socket.off("match:joined", handleJoined);
+
+    unsubscribeRoom();
+  };
+}, [matchId]);
 
   useEffect(() => {
     setScore((previous) =>

@@ -9,6 +9,7 @@ import matchRoutes from "./routes/match.routes";
 import adminMatchRoutes from "./routes/adminMatch.routes";
 import { getAllowedOrigins } from "./config/cors";
 import predictionRouter from "./routes/prediction.routes";
+import askMatchRouter from "./routes/askMatch.routes";
 
 const app = express();
 
@@ -35,6 +36,7 @@ app.use("/api/health", healthRouter);
 app.use("/api/auth", authRouter);
 app.use("/api/admin", simulatorRouter);
 app.use("/api/matches", matchRoutes);
+app.use("/api/matches", askMatchRouter);
 app.use("/api/admin", adminMatchRoutes);
 app.use("/api", predictionRouter);
 

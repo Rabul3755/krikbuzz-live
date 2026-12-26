@@ -66,7 +66,7 @@ export const settleOverPredictions = async (
           pointsAwarded,
         },
       },
-      { new: true }
+      { returnDocument: "after"  }
     );
 
     if (!claimedPrediction) {
