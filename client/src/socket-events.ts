@@ -44,13 +44,22 @@ export interface ChatMessageUpdate {
   createdAt: string;
 }
 
+export interface CommentaryUpdate {
+  matchId: string;
+  sequence: number;
+  innings: number;
+  overNumber: number;
+  ballNumber: number;
+  commentary: string;
+}
+
 export interface ServerToClientEvents {
   "match:joined": (payload: { matchId: string; message: string }) => void;
   "match:error": (payload: { message: string }) => void;
   "match:scoreUpdate": (payload: ScoreUpdate) => void;
   "match:statusUpdate": (payload: StatusUpdate) => void;
   "match:ballUpdate": (payload: BallUpdate) => void;
-
+  "match:commentaryUpdate": (payload: CommentaryUpdate) => void;
   "chat:newMessage": (payload: ChatMessageUpdate) => void;
 }
 
