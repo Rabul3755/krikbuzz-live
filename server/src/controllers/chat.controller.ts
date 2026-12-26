@@ -4,7 +4,7 @@ import mongoose from "mongoose";
 import Match from "../models/match.model";
 import User from "../models/user.model";
 import ChatMessage from "../models/chatMessage.model";
-
+import { moderateChatMessage } from "../services/chatModeration.service";
 
 const getAuthenticatedUserId = (req: Request): string | null => {
   const userId = req.auth?.userId;
@@ -128,6 +128,35 @@ export const sendChatMessage = async (
       });
       return;
     }
+
+
+    // AI moderation before saving or broadcasting
+    let moderation;
+
+    try {
+      moderation = await moderateChatMessage(message);
+    } catch (error) {
+      console.error("Chat moderation service error:", error);
+
+      res.status(503).json({
+        success: false,
+        message:
+          "Chat moderation is temporarily unavailable. Please try again.",
+      });
+
+      return;
+    }
+
+    if (!moderation.allowed) {
+      res.status(400).json({
+        success: false,
+        message: "Your message was blocked by AI moderation.",
+        category: moderation.category,
+      });
+
+      return;
+    }
+
 
   
 const chatMessage = await ChatMessage.create({

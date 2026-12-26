@@ -2,11 +2,25 @@ import { useEffect, useState } from "react";
 import MatchList from "../components/MatchList";
 import { getAllMatches } from "../services/matchService";
 import type { Match } from "../services/matchService";
+import { Link } from "react-router-dom";
+import { logoutUser } from "../services/authService";
+import Navbar from "../components/Navbar";
 
 const Home = () => {
   const [matches, setMatches] = useState<Match[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+
+  const [currentUser, setCurrentUser] = useState(() => {
+    const storedUser = localStorage.getItem("user");
+
+    return storedUser
+      ? (JSON.parse(storedUser) as {
+          username: string;
+          role: "user" | "admin";
+        })
+      : null;
+  });
 
   useEffect(() => {
     const fetchMatches = async () => {
@@ -19,9 +33,7 @@ const Home = () => {
         setMatches(data);
       } catch (error) {
         setError(
-          error instanceof Error
-            ? error.message
-            : "Something went wrong"
+          error instanceof Error ? error.message : "Something went wrong",
         );
       } finally {
         setLoading(false);
@@ -31,20 +43,21 @@ const Home = () => {
     fetchMatches();
   }, []);
 
-  const liveMatches = matches.filter(
-    (match) => match.status === "live"
-  );
+  const liveMatches = matches.filter((match) => match.status === "live");
 
   const upcomingMatches = matches.filter(
-    (match) => match.status === "upcoming"
+    (match) => match.status === "upcoming",
   );
 
   const completedMatches = matches.filter(
-    (match) => match.status === "completed"
+    (match) => match.status === "completed",
   );
 
   return (
     <div className="min-h-screen bg-slate-100">
+      {/* Navbar */}
+      <Navbar />
+
       {/* Hero Section */}
       <section className="bg-gradient-to-r from-emerald-950 via-emerald-800 to-green-700 text-white">
         <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
@@ -61,8 +74,8 @@ const Home = () => {
             </h1>
 
             <p className="mt-4 max-w-xl text-sm leading-6 text-emerald-100 sm:text-base">
-              Follow live scores, match updates, and ball-by-ball
-              commentary with KrikBuzz Live.
+              Follow live scores, match updates, and ball-by-ball commentary
+              with KrikBuzz Live.
             </p>
           </div>
         </div>
@@ -80,13 +93,9 @@ const Home = () => {
           </div>
         ) : error ? (
           <div className="rounded-2xl border border-red-200 bg-red-50 p-6 text-center">
-            <h2 className="font-bold text-red-700">
-              Unable to load matches
-            </h2>
+            <h2 className="font-bold text-red-700">Unable to load matches</h2>
 
-            <p className="mt-2 text-sm text-red-600">
-              {error}
-            </p>
+            <p className="mt-2 text-sm text-red-600">{error}</p>
 
             <p className="mt-2 text-sm text-slate-500">
               Make sure your backend is running.
@@ -106,10 +115,7 @@ const Home = () => {
               id="upcoming-matches"
             />
 
-            <MatchList
-              title="Completed Matches"
-              matches={completedMatches}
-            />
+            <MatchList title="Completed Matches" matches={completedMatches} />
           </>
         )}
       </main>
