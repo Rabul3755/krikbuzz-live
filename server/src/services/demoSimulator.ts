@@ -8,8 +8,12 @@ import {
 } from "./matchEngine";
 import { getIO } from "../socket/socket";
 import { DEMO_MATCH_ID } from "../constants/demoMatch";
-import { broadcastWebSocketBall } from "../socket/webSocket";
+import {
+  broadcastWebSocketBall,
+  broadcastWebSocketCommentary,
+} from "../socket/webSocket";
 import { settleOverPredictions } from "./prediction.service";
+import { generateBallCommentary } from "./aiCommentary.service";
 
 const DEMO_INTERVAL_MS = 3000;
 
@@ -75,7 +79,8 @@ const generateRandomDelivery = (): DeliveryInput => {
 
   const runOptions = [0, 0, 0, 1, 1, 2, 2, 3, 4, 4, 6];
 
-  const batterRuns = runOptions[Math.floor(Math.random() * runOptions.length)];
+  const batterRuns =
+    runOptions[Math.floor(Math.random() * runOptions.length)];
 
   return {
     batterRuns,
@@ -119,7 +124,8 @@ export const ensureDemoMatch = async (): Promise<void> => {
 };
 
 const simulateNextBall = async (matchId: string) => {
-  const canonicalMatchId = new mongoose.Types.ObjectId(matchId).toHexString();
+  const canonicalMatchId =
+    new mongoose.Types.ObjectId(matchId).toHexString();
 
   return withMatchLock(canonicalMatchId, async () => {
     const session = await mongoose.startSession();
@@ -155,7 +161,9 @@ const simulateNextBall = async (matchId: string) => {
         | undefined;
 
       await session.withTransaction(async () => {
-        const match = await Match.findById(canonicalMatchId).session(session);
+        const match = await Match.findById(canonicalMatchId).session(
+          session,
+        );
 
         if (!match) {
           throw new Error("Match not found");
@@ -188,8 +196,7 @@ const simulateNextBall = async (matchId: string) => {
           }
 
           // Reset current innings score.
-          // totalDeliveries intentionally remains cumulative to keep
-          // the ball sequence increasing across innings.
+          // totalDeliveries remains cumulative.
           match.runs = 0;
           match.wickets = 0;
           match.legalBalls = 0;
@@ -279,7 +286,9 @@ const simulateNextBall = async (matchId: string) => {
 export const startDemoSimulator = (): void => {
   let simulationRunning = false;
 
-  console.log(`Demo simulator started. Interval: ${DEMO_INTERVAL_MS}ms`);
+  console.log(
+    `Demo simulator started. Interval: ${DEMO_INTERVAL_MS}ms`,
+  );
 
   setInterval(() => {
     if (simulationRunning) {
@@ -293,6 +302,7 @@ export const startDemoSimulator = (): void => {
         const io = getIO();
         const roomName = `match:${result.matchId}`;
 
+        // Broadcast scoreboard update.
         io.to(roomName).emit("match:scoreUpdate", {
           matchId: result.matchId,
           title: result.match.title,
@@ -324,51 +334,118 @@ export const startDemoSimulator = (): void => {
           isLegalDelivery: boolean;
         };
 
+        // Broadcast ball update to Socket.IO clients.
         io.to(roomName).emit("match:ballUpdate", {
           ...ball,
           _id: ball._id.toString(),
           matchId: result.matchId,
         });
-       broadcastWebSocketBall(
-  result.matchId,
-  ball as unknown as Record<string, unknown>,
-);
 
-console.log(
-  `Demo ball #${result.delivery.sequence}: ${result.score} (${result.overs} overs)`,
-);
+        // Broadcast ball update to WebSocket clients.
+        broadcastWebSocketBall(
+          result.matchId,
+          ball as unknown as Record<string, unknown>,
+        );
 
-// Automatically settle predictions when an over completes.
-// Debug: inspect delivery values to verify over completion.
-console.log(
-  `[Prediction Debug] innings=${ball.innings}, ` +
-    `over=${ball.overNumber}, ` +
-    `ball=${ball.ballNumber}, ` +
-    `legal=${ball.isLegalDelivery}`,
-);
+        console.log(
+          `Demo ball #${result.delivery.sequence}: ${result.score} (${result.overs} overs)`,
+        );
 
-// Automatically settle predictions when an over completes.
-if (ball.isLegalDelivery && ball.ballNumber === 6) {
-  console.log(
-    `[Prediction] Settlement triggered: innings ${ball.innings}, over ${ball.overNumber}`,
-  );
+        // ----------------------------------------------------
+        // AI BALL COMMENTARY
+        // Generate commentary asynchronously after ball broadcast.
+        // This does not block the simulator's next delivery.
+        // ----------------------------------------------------
+        void generateBallCommentary({
+          innings: ball.innings,
+          overNumber: ball.overNumber,
+          ballNumber: ball.ballNumber,
+          batter: ball.batter,
+          bowler: ball.bowler,
+          batterRuns: ball.batterRuns,
+          extraRuns: ball.extraRuns,
+          extraType: ball.extraType,
+          totalRuns: ball.totalRuns,
+          isWicket: ball.isWicket,
+          wicketType: ball.wicketType,
+          score: result.score,
+          overs: result.overs,
+          teamA: result.match.teamA,
+          teamB: result.match.teamB,
+        })
+          .then((commentary) => {
+            const commentaryPayload = {
+              matchId: result.matchId,
+              sequence: ball.sequence,
+              innings: ball.innings,
+              overNumber: ball.overNumber,
+              ballNumber: ball.ballNumber,
+              commentary,
+            };
 
-  void settleOverPredictions(
-    result.matchId,
-    ball.innings,
-    ball.overNumber,
-  )
-    .then((settlement) => {
-      console.log(
-        `Prediction settlement completed: innings ${settlement.innings}, ` +
-          `over ${settlement.overNumber}, actual runs ${settlement.actualRuns}, ` +
-          `predictions settled ${settlement.settledCount}`,
-      );
-    })
-    .catch((error: unknown) => {
-      console.error("Automatic prediction settlement failed:", error);
-    });
-}
+            // Send AI commentary to Socket.IO clients.
+            // The Socket.IO server's typed emit surface does not yet include
+            // this event, so use the runtime-compatible emit signature here.
+            (
+              io as unknown as {
+                to(room: string): {
+                  emit(event: string, payload: unknown): void;
+                };
+              }
+            )
+              .to(roomName)
+              .emit("match:commentaryUpdate", commentaryPayload);
+
+            // Send AI commentary to WebSocket clients.
+            broadcastWebSocketCommentary(
+              result.matchId,
+              commentaryPayload,
+            );
+
+            console.log(
+              `[AI Commentary] ${ball.overNumber}.${ball.ballNumber}: ${commentary}`,
+            );
+          })
+          .catch((error: unknown) => {
+            console.error(
+              "AI commentary generation failed:",
+              error,
+            );
+          });
+
+        // Prediction settlement debug information.
+        console.log(
+          `[Prediction Debug] innings=${ball.innings}, ` +
+            `over=${ball.overNumber}, ` +
+            `ball=${ball.ballNumber}, ` +
+            `legal=${ball.isLegalDelivery}`,
+        );
+
+        // Automatically settle predictions when an over completes.
+        if (ball.isLegalDelivery && ball.ballNumber === 6) {
+          console.log(
+            `[Prediction] Settlement triggered: innings ${ball.innings}, over ${ball.overNumber}`,
+          );
+
+          void settleOverPredictions(
+            result.matchId,
+            ball.innings,
+            ball.overNumber,
+          )
+            .then((settlement) => {
+              console.log(
+                `Prediction settlement completed: innings ${settlement.innings}, ` +
+                  `over ${settlement.overNumber}, actual runs ${settlement.actualRuns}, ` +
+                  `predictions settled ${settlement.settledCount}`,
+              );
+            })
+            .catch((error: unknown) => {
+              console.error(
+                "Automatic prediction settlement failed:",
+                error,
+              );
+            });
+        }
       })
       .catch((error: unknown) => {
         console.error("Demo simulator error:", error);

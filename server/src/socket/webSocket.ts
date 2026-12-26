@@ -22,6 +22,15 @@ interface BallMessage {
   wicketType?: string;
   isLegalDelivery: boolean;
 }
+interface CommentaryMessage {
+  type: "commentary";
+  matchId: string;
+  seq: number;
+  innings: number;
+  overNumber: number;
+  ballNumber: number;
+  commentary: string;
+}
 
 interface ClientState {
   ws: WebSocket;
@@ -94,6 +103,37 @@ const toBallMessage = (
   };
 };
 
+export const broadcastWebSocketCommentary = (
+  internalMatchId: string,
+  payload: Omit<CommentaryMessage, "type" | "matchId" | "seq"> & {
+    matchId: string;
+    sequence: number;
+  },
+): void => {
+  const clients = clientsByMatch.get(internalMatchId);
+
+  if (!clients || clients.size === 0) {
+    return;
+  }
+
+  const message: CommentaryMessage = {
+    type: "commentary",
+    matchId: getPublicMatchId(internalMatchId),
+    seq: payload.sequence,
+    innings: payload.innings,
+    overNumber: payload.overNumber,
+    ballNumber: payload.ballNumber,
+    commentary: payload.commentary,
+  };
+
+  for (const client of clients) {
+    if (client.ws.readyState !== WebSocket.OPEN) {
+      continue;
+    }
+
+    client.ws.send(JSON.stringify(message));
+  }
+};
 const addClient = (client: ClientState): void => {
   let clients = clientsByMatch.get(client.matchId);
 
