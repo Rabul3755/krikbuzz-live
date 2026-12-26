@@ -10,6 +10,7 @@ import { getMatchById } from "../services/matchService";
 import type { Match } from "../services/matchService";
 import Leaderboard from "../components/Leaderboard";
 import AskMatch from "../components/AskMatch";
+import FanChat from "../components/FanChat";
 
 const MatchDetails = () => {
   const { matchId } = useParams<{ matchId: string }>();
@@ -73,7 +74,7 @@ const MatchDetails = () => {
   }
 
   return (
-    <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+    <main className="mx-auto max-w-7xl px-4 py-40 sm:px-6 lg:px-8">
       <Link
         to="/"
         className="mb-6 inline-flex font-semibold text-emerald-700 hover:text-emerald-900"
@@ -127,6 +128,7 @@ const MatchDetails = () => {
       <LiveBallHistory matchId={matchId} />
       <Leaderboard />
       <AskMatch matchId={matchId} />
+      <FanChat matchId={matchId} />
     </main>
   );
 };

@@ -10,6 +10,7 @@ import adminMatchRoutes from "./routes/adminMatch.routes";
 import { getAllowedOrigins } from "./config/cors";
 import predictionRouter from "./routes/prediction.routes";
 import askMatchRouter from "./routes/askMatch.routes";
+import chatRoutes from "./routes/chat.routes";
 
 const app = express();
 
@@ -39,5 +40,6 @@ app.use("/api/matches", matchRoutes);
 app.use("/api/matches", askMatchRouter);
 app.use("/api/admin", adminMatchRoutes);
 app.use("/api", predictionRouter);
+app.use("/api/matches", chatRoutes);
 
 export default app;

@@ -6,6 +6,8 @@ import AdminDashboard from "./pages/AdminDashboard";
 import CreateMatch from "./pages/CreateMatch";
 import Login from "./pages/Login";
 import LiveScoring from "./pages/LiveScoring";
+import Signup from "./pages/Signup";
+
 const App = () => {
   return (
     <BrowserRouter>
@@ -15,6 +17,7 @@ const App = () => {
         <Route path="/" element={<Home />} />
         <Route path="/matches/:matchId" element={<MatchDetails />} />
         <Route path="/login" element={<Login />} />
+        <Route path="/signup" element={<Signup />} />
         {/* Admin routes */}
         <Route path="/admin" element={<AdminDashboard />} />
         <Route path="/admin/create-match" element={<CreateMatch />} />
