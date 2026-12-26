@@ -1,3 +1,4 @@
+
 export interface ScoreUpdate {
   matchId: string;
   title: string;
@@ -34,16 +35,23 @@ export interface BallUpdate {
   isLegalDelivery: boolean;
 }
 
+export interface ChatMessageUpdate {
+  _id: string;
+  matchId: string;
+  userId: string;
+  username: string;
+  message: string;
+  createdAt: string;
+}
+
 export interface ServerToClientEvents {
   "match:joined": (payload: { matchId: string; message: string }) => void;
   "match:error": (payload: { message: string }) => void;
   "match:scoreUpdate": (payload: ScoreUpdate) => void;
   "match:statusUpdate": (payload: StatusUpdate) => void;
   "match:ballUpdate": (payload: BallUpdate) => void;
-  "match:ballRemoved": (payload: {
-  matchId: string;
-  ballId: string;
-}) => void;
+
+  "chat:newMessage": (payload: ChatMessageUpdate) => void;
 }
 
 export interface ClientToServerEvents {
