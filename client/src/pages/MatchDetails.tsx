@@ -1,11 +1,14 @@
+
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 
 import LiveScoreboard from "../components/LiveScoreboard";
 import LiveBallHistory from "../components/LiveBallHistory";
+import PredictionPanel from "../components/PredictionPanel";
 
 import { getMatchById } from "../services/matchService";
 import type { Match } from "../services/matchService";
+import Leaderboard from "../components/Leaderboard";
 
 const MatchDetails = () => {
   const { matchId } = useParams<{ matchId: string }>();
@@ -83,6 +86,11 @@ const MatchDetails = () => {
             matchId={matchId}
             initialScore={{ ...match, matchId }}
           />
+
+          <PredictionPanel
+            matchId={matchId}
+            status={match.status}
+          />
         </div>
 
         <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
@@ -116,6 +124,7 @@ const MatchDetails = () => {
       </div>
 
       <LiveBallHistory matchId={matchId} />
+      <Leaderboard />
     </main>
   );
 };
