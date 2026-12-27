@@ -17,8 +17,21 @@ export interface WebSocketBallMessage {
   isLegalDelivery: boolean;
 }
 
+export interface WebSocketCommentaryMessage {
+  type: "commentary";
+  matchId: string;
+  commentary: string;
+}
+
+type WebSocketServerMessage =
+  | WebSocketBallMessage
+  | WebSocketCommentaryMessage;
+
 type BallHandler = (ball: WebSocketBallMessage) => void;
-type StatusHandler = (status: "connecting" | "connected" | "disconnected") => void;
+
+type StatusHandler = (
+  status: "connecting" | "connected" | "disconnected"
+) => void;
 
 const SERVER_URL =
   import.meta.env.VITE_SERVER_URL || "http://localhost:5000";
@@ -28,7 +41,7 @@ const MAX_RECONNECT_DELAY = 10000;
 export const createMatchWebSocket = (
   matchId: string,
   onBall: BallHandler,
-  onStatus?: StatusHandler,
+  onStatus?: StatusHandler
 ) => {
   let ws: WebSocket | null = null;
   let lastSeq = 0;
@@ -42,59 +55,107 @@ export const createMatchWebSocket = (
     onStatus?.("connecting");
 
     const wsUrl = SERVER_URL.replace(/^http/, "ws");
-    ws = new WebSocket(
-      `${wsUrl}/ws?matchId=${encodeURIComponent(matchId)}&since=${lastSeq}`,
+
+    const connection = new WebSocket(
+      `${wsUrl}/ws?matchId=${encodeURIComponent(matchId)}&since=${lastSeq}`
     );
 
-ws.onopen = () => {
-  console.log(`[KrikBuzz WS] Connected: ${wsUrl}/ws`);
-  reconnectDelay = 1000;
-  onStatus?.("connected");
-};
+    ws = connection;
 
-ws.onmessage = (event: MessageEvent<string>) => {
-  console.log("[KrikBuzz WS] Raw message:", event.data);
+    connection.onopen = () => {
+      if (ws !== connection || stopped) return;
 
-  try {
-    const message = JSON.parse(event.data) as WebSocketBallMessage;
+      console.log(
+        `[WebSocket] Connected to match ${matchId}, lastSeq=${lastSeq}`
+      );
 
-    if (
-      message.type !== "ball" ||
-      message.matchId !== matchId ||
-      !Number.isSafeInteger(message.seq) ||
-      message.seq <= lastSeq
-    ) {
-      console.warn("[KrikBuzz WS] Message rejected:", message);
-      return;
-    }
+      reconnectDelay = 1000;
+      onStatus?.("connected");
+    };
 
-    lastSeq = message.seq;
-    onBall(message);
-  } catch (error) {
-    console.error("[KrikBuzz WS] Invalid message:", error);
-  }
-};
+    connection.onmessage = (event: MessageEvent<string>) => {
+      if (ws !== connection || stopped) return;
 
-ws.onerror = (event) => {
-  console.error("[KrikBuzz WS] Connection error:", event);
-};
+      try {
+        const message = JSON.parse(
+          event.data
+        ) as WebSocketServerMessage;
 
-ws.onclose = (event) => {
-  console.warn(
-    `[KrikBuzz WS] Closed. Code: ${event.code}, Reason: ${event.reason}`,
-  );
+        if (message.matchId !== matchId) {
+          console.warn("[WebSocket] Message for another match ignored:", message);
+          return;
+        }
 
-  if (stopped) return;
+        // AI commentary is not a ball delivery.
+        // It should not affect the ball sequence.
+        if (message.type === "commentary") {
+          console.log("[WebSocket] AI commentary received:", message.commentary);
+          return;
+        }
 
-  onStatus?.("disconnected");
+if (
+  message.type !== "ball" ||
+  !Number.isSafeInteger(message.seq) ||
+  message.seq <= 0
+) {
+  console.warn("[WebSocket] Invalid ball message received:", message);
+  return;
+}
 
-  reconnectTimer = setTimeout(connect, reconnectDelay);
+        // Ignore duplicate or old deliveries.
+        if (message.seq <= lastSeq) {
+          console.warn(
+            `[WebSocket] Duplicate/old sequence ignored: ${message.seq}, lastSeq=${lastSeq}`
+          );
+          return;
+        }
 
-  reconnectDelay = Math.min(
-    reconnectDelay * 2,
-    MAX_RECONNECT_DELAY,
-  );
-};
+        // Detect missing deliveries.
+        if (message.seq !== lastSeq + 1) {
+          console.error(
+            `[WebSocket] Sequence gap detected! Expected ${
+              lastSeq + 1
+            }, received ${message.seq}. Reconnecting for replay.`
+          );
+
+          // Do not advance lastSeq.
+          // Reconnect using the last valid sequence so the server
+          // can replay the missing deliveries.
+          connection.close();
+          return;
+        }
+
+        // Advance only after sequence continuity is confirmed.
+        lastSeq = message.seq;
+
+        onBall(message);
+      } catch (error) {
+        console.error("[WebSocket] Failed to parse message:", error);
+      }
+    };
+
+    connection.onerror = (error) => {
+      console.error("[WebSocket] Connection error:", error);
+    };
+
+    connection.onclose = () => {
+      if (ws !== connection || stopped) return;
+
+      console.warn(
+        `[WebSocket] Disconnected from match ${matchId}. Reconnecting...`
+      );
+
+      onStatus?.("disconnected");
+
+      reconnectTimer = setTimeout(() => {
+        connect();
+      }, reconnectDelay);
+
+      reconnectDelay = Math.min(
+        reconnectDelay * 2,
+        MAX_RECONNECT_DELAY
+      );
+    };
   };
 
   connect();
@@ -105,11 +166,13 @@ ws.onclose = (event) => {
 
       if (reconnectTimer) {
         clearTimeout(reconnectTimer);
+        reconnectTimer = null;
       }
 
       ws?.close();
       ws = null;
     },
+
     getLastSequence: () => lastSeq,
   };
 };

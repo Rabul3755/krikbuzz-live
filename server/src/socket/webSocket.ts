@@ -167,8 +167,12 @@ const replayMissedBalls = async (client: ClientState): Promise<void> => {
     .sort({ sequence: 1 })
     .lean();
 
-  // Send stored missed balls in sequence order.
+  // Replay persisted balls in sequence order.
   for (const ball of missedBalls) {
+    if (client.ws.readyState !== WebSocket.OPEN) {
+      return;
+    }
+
     const message = toBallMessage(
       ball as unknown as Record<string, unknown>,
       client.publicMatchId,
@@ -182,19 +186,27 @@ const replayMissedBalls = async (client: ClientState): Promise<void> => {
     client.lastSentSeq = message.seq;
   }
 
-  // Live balls received while replay was running are buffered.
-  client.buffered.sort((a, b) => a.seq - b.seq);
-
-  for (const message of client.buffered) {
-    if (message.seq <= client.lastSentSeq) {
-      continue;
+  // Drain buffered live events before switching to live mode.
+  while (client.buffered.length > 0) {
+    if (client.ws.readyState !== WebSocket.OPEN) {
+      return;
     }
 
-    sendMessage(client, message);
-    client.lastSentSeq = message.seq;
+    client.buffered.sort((a, b) => a.seq - b.seq);
+
+    const pending = client.buffered;
+    client.buffered = [];
+
+    for (const message of pending) {
+      if (message.seq <= client.lastSentSeq) {
+        continue;
+      }
+
+      sendMessage(client, message);
+      client.lastSentSeq = message.seq;
+    }
   }
 
-  client.buffered = [];
   client.replaying = false;
 };
 
@@ -297,48 +309,48 @@ export const initializeWebSocket = (httpServer: HttpServer): void => {
     });
   });
 
- wss.on("connection", (ws: WebSocket, _request: IncomingMessage) => {
-  const connectionInfo = connectionInfoBySocket.get(ws);
+  wss.on("connection", (ws: WebSocket, _request: IncomingMessage) => {
+    const connectionInfo = connectionInfoBySocket.get(ws);
 
-  if (!connectionInfo) {
-    ws.close(1008, "Missing connection information");
-    return;
-  }
-
-  const client: ClientState = {
-    ws,
-    matchId: connectionInfo.internalMatchId,
-    publicMatchId: connectionInfo.publicMatchId,
-    replaying: true,
-    lastSentSeq: connectionInfo.since,
-    buffered: [],
-  };
-
-  addClient(client);
-
-  ws.on("close", () => {
-    removeClient(client);
-  });
-
-  ws.on("error", (error) => {
-    console.error("WebSocket client error:", error);
-    removeClient(client);
-  });
-
-  void replayMissedBalls(client).catch((error: unknown) => {
-    console.error("WebSocket replay error:", error);
-
-    if (ws.readyState === WebSocket.OPEN) {
-      ws.close(1011, "Replay failed");
+    if (!connectionInfo) {
+      ws.close(1008, "Missing connection information");
+      return;
     }
 
-    removeClient(client);
-  });
+    const client: ClientState = {
+      ws,
+      matchId: connectionInfo.internalMatchId,
+      publicMatchId: connectionInfo.publicMatchId,
+      replaying: true,
+      lastSentSeq: connectionInfo.since,
+      buffered: [],
+    };
 
-  console.log(
-    `WebSocket connected to ${connectionInfo.publicMatchId} since seq ${connectionInfo.since}`,
-  );
-});
+    addClient(client);
+
+    ws.on("close", () => {
+      removeClient(client);
+    });
+
+    ws.on("error", (error) => {
+      console.error("WebSocket client error:", error);
+      removeClient(client);
+    });
+
+    void replayMissedBalls(client).catch((error: unknown) => {
+      console.error("WebSocket replay error:", error);
+
+      if (ws.readyState === WebSocket.OPEN) {
+        ws.close(1011, "Replay failed");
+      }
+
+      removeClient(client);
+    });
+
+    console.log(
+      `WebSocket connected to ${connectionInfo.publicMatchId} since seq ${connectionInfo.since}`,
+    );
+  });
 
   console.log("Standard WebSocket endpoint initialized at /ws");
 };
