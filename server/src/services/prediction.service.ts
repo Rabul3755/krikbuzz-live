@@ -1,14 +1,36 @@
 
-import mongoose from "mongoose";
 import Ball from "../models/ball.model";
 import Prediction from "../models/prediction.model";
 import User from "../models/user.model";
 import Match from "../models/match.model";
 
+const getRunsBucket = (runs: number): number => {
+  if (runs <= 5) return 0;
+  if (runs <= 10) return 1;
+  if (runs <= 15) return 2;
+  if (runs <= 20) return 3;
+  return 4;
+};
+
+const getPoints = (
+  predictedBucket: number,
+  actualBucket: number,
+): number => {
+  if (predictedBucket === actualBucket) {
+    return 10;
+  }
+
+  if (Math.abs(predictedBucket - actualBucket) === 1) {
+    return 3;
+  }
+
+  return 0;
+};
+
 export const settleOverPredictions = async (
   matchId: string,
   innings: number,
-  overNumber: number
+  overNumber: number,
 ) => {
   const match = await Match.findById(matchId);
 
@@ -22,18 +44,29 @@ export const settleOverPredictions = async (
     overNumber,
   }).sort({ sequence: 1 });
 
-  const legalBalls = balls.filter((ball) => ball.isLegalDelivery).length;
+  if (balls.length === 0) {
+    throw new Error("No deliveries found for this over");
+  }
+
+  const legalBalls = balls.filter(
+    (ball) => ball.isLegalDelivery,
+  ).length;
 
   const isInningsComplete =
-    match.status === "completed" ||
     legalBalls >= 6 ||
-    (overNumber + 1 >= match.maxOvers && legalBalls > 0);
+    (overNumber + 1 >= match.maxOvers && legalBalls > 0) ||
+    (match.status === "completed" && balls.length > 0);
 
   if (!isInningsComplete) {
     throw new Error("The over is not complete yet");
   }
 
-  const actualRuns = balls.reduce((sum, ball) => sum + ball.totalRuns, 0);
+  const actualRuns = balls.reduce(
+    (sum, ball) => sum + ball.totalRuns,
+    0,
+  );
+
+  const actualBucket = getRunsBucket(actualRuns);
 
   const pendingPredictions = await Prediction.find({
     matchId,
@@ -45,15 +78,12 @@ export const settleOverPredictions = async (
   let settledCount = 0;
 
   for (const prediction of pendingPredictions) {
-    let pointsAwarded = 0;
+    const pointsAwarded = getPoints(
+      prediction.predictedBucket,
+      actualBucket,
+    );
 
-    if (prediction.predictedRuns === actualRuns) {
-      pointsAwarded = 10;
-    } else if (Math.abs(prediction.predictedRuns - actualRuns) <= 1) {
-      pointsAwarded = 3;
-    }
-
-    // Atomically claim settlement to prevent awarding points twice.
+    // Atomic claim: a prediction can only be settled once.
     const claimedPrediction = await Prediction.findOneAndUpdate(
       {
         _id: prediction._id,
@@ -63,10 +93,11 @@ export const settleOverPredictions = async (
         $set: {
           status: "settled",
           actualRuns,
+          actualBucket,
           pointsAwarded,
         },
       },
-      { returnDocument: "after"  }
+      { returnDocument: "after" },
     );
 
     if (!claimedPrediction) {
@@ -87,6 +118,7 @@ export const settleOverPredictions = async (
     innings,
     overNumber,
     actualRuns,
+    actualBucket,
     settledCount,
   };
 };
