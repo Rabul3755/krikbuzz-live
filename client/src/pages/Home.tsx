@@ -2,8 +2,7 @@ import { useEffect, useState } from "react";
 import MatchList from "../components/MatchList";
 import { getAllMatches } from "../services/matchService";
 import type { Match } from "../services/matchService";
-import { Link } from "react-router-dom";
-import { logoutUser } from "../services/authService";
+
 import Navbar from "../components/Navbar";
 
 const Home = () => {
@@ -11,16 +10,7 @@ const Home = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  const [currentUser, setCurrentUser] = useState(() => {
-    const storedUser = localStorage.getItem("user");
-
-    return storedUser
-      ? (JSON.parse(storedUser) as {
-          username: string;
-          role: "user" | "admin";
-        })
-      : null;
-  });
+ 
 
   useEffect(() => {
     const fetchMatches = async () => {
@@ -74,7 +64,7 @@ const Home = () => {
             </h1>
 
             <p className="mt-4 max-w-xl text-sm leading-6 text-emerald-100 sm:text-base">
-              Follow live scores, match updates, and ball-by-ball commentary
+              Follow live scores, match updates, and ball-by-ball commentarys
               with KrikBuzz Live.
             </p>
           </div>
