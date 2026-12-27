@@ -70,13 +70,21 @@ const resolveMatchId = (publicMatchId: string): string | undefined => {
   return new mongoose.Types.ObjectId(publicMatchId).toHexString();
 };
 
-const sendMessage = (client: ClientState, message: BallMessage): void => {
+
+const sendMessage = (client: ClientState, message: BallMessage): boolean => {
   if (client.ws.readyState !== WebSocket.OPEN) {
-    return;
+    return false;
   }
 
-  client.ws.send(JSON.stringify(message));
+  try {
+    client.ws.send(JSON.stringify(message));
+    return true;
+  } catch (error) {
+    console.error("WebSocket send failed:", error);
+    return false;
+  }
 };
+
 
 const toBallMessage = (
   ball: Record<string, unknown>,
@@ -159,6 +167,7 @@ const removeClient = (client: ClientState): void => {
   }
 };
 
+
 const replayMissedBalls = async (client: ClientState): Promise<void> => {
   const missedBalls = await Ball.find({
     matchId: new mongoose.Types.ObjectId(client.matchId),
@@ -182,11 +191,21 @@ const replayMissedBalls = async (client: ClientState): Promise<void> => {
       continue;
     }
 
-    sendMessage(client, message);
+    // Ensure no missing sequence during replay.
+    if (message.seq !== client.lastSentSeq + 1) {
+      throw new Error(
+        `Replay sequence gap: expected ${client.lastSentSeq + 1}, received ${message.seq}`,
+      );
+    }
+
+    if (!sendMessage(client, message)) {
+      return;
+    }
+
     client.lastSentSeq = message.seq;
   }
 
-  // Drain buffered live events before switching to live mode.
+  // Drain live events buffered during database replay.
   while (client.buffered.length > 0) {
     if (client.ws.readyState !== WebSocket.OPEN) {
       return;
@@ -202,13 +221,25 @@ const replayMissedBalls = async (client: ClientState): Promise<void> => {
         continue;
       }
 
-      sendMessage(client, message);
+      // Detect gaps before sending buffered live events.
+      if (message.seq !== client.lastSentSeq + 1) {
+        throw new Error(
+          `Buffered sequence gap: expected ${client.lastSentSeq + 1}, received ${message.seq}`,
+        );
+      }
+
+      if (!sendMessage(client, message)) {
+        client.buffered.unshift(message);
+        return;
+      }
+
       client.lastSentSeq = message.seq;
     }
   }
 
   client.replaying = false;
 };
+
 
 export const broadcastWebSocketBall = (
   internalMatchId: string,
@@ -237,8 +268,13 @@ export const broadcastWebSocketBall = (
       continue;
     }
 
-    sendMessage(client, message);
-    client.lastSentSeq = message.seq;
+  
+if (!sendMessage(client, message)) {
+  continue;
+}
+
+client.lastSentSeq = message.seq;
+
   }
 };
 
