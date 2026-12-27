@@ -8,8 +8,9 @@ export interface IPrediction extends Document {
   userId: mongoose.Types.ObjectId;
   innings: number;
   overNumber: number;
-  predictedRuns: number;
+  predictedBucket: number;
   actualRuns?: number;
+  actualBucket?: number;
   pointsAwarded: number;
   status: PredictionStatus;
   createdAt: Date;
@@ -39,15 +40,20 @@ const predictionSchema = new Schema<IPrediction>(
       required: true,
       min: 0,
     },
-    predictedRuns: {
+    predictedBucket: {
       type: Number,
       required: true,
       min: 0,
-      max: 60,
+      max: 4,
     },
     actualRuns: {
       type: Number,
       min: 0,
+    },
+    actualBucket: {
+      type: Number,
+      min: 0,
+      max: 4,
     },
     pointsAwarded: {
       type: Number,
@@ -62,20 +68,19 @@ const predictionSchema = new Schema<IPrediction>(
   },
   {
     timestamps: true,
-  }
+  },
 );
 
-// One prediction per user, match, innings, and over.
 predictionSchema.index(
   { matchId: 1, userId: 1, innings: 1, overNumber: 1 },
-  { unique: true }
+  { unique: true },
 );
 
 predictionSchema.index({ matchId: 1, status: 1 });
 
 const Prediction = mongoose.model<IPrediction>(
   "Prediction",
-  predictionSchema
+  predictionSchema,
 );
 
 export default Prediction;
