@@ -1,5 +1,5 @@
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 const API_URL =
   import.meta.env.VITE_SERVER_URL || "http://localhost:5000";
@@ -16,43 +16,43 @@ const Leaderboard = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-const fetchLeaderboard = async () => {
-      try {
-        const response = await fetch(`${API_URL}/api/leaderboard`);
-        const data = await response.json();
+  const fetchLeaderboard = useCallback(async () => {
+    try {
+      const response = await fetch(`${API_URL}/api/leaderboard`);
+      const data = await response.json();
 
-        if (!response.ok) {
-          throw new Error(data.message || "Failed to load leaderboard");
-        }
-
-        const leaderboard = data.leaderboard || data.users || [];
-
-        setUsers(
-          [...leaderboard].sort(
-            (a: LeaderboardUser, b: LeaderboardUser) =>
-              b.points - a.points
-          )
-        );
-      } catch (err) {
-        setError(
-          err instanceof Error
-            ? err.message
-            : "Something went wrong"
-        );
-      } finally {
-        setLoading(false);
+      if (!response.ok) {
+        throw new Error(data.message || "Failed to load leaderboard");
       }
-    };
 
- useEffect(() => {
-  fetchLeaderboard();
+      const leaderboard: LeaderboardUser[] =
+        data.leaderboard || data.users || [];
 
-  const interval = setInterval(() => {
-    fetchLeaderboard();
-  }, 5000);
+      setUsers(
+        [...leaderboard].sort((a, b) => b.points - a.points)
+      );
 
-  return () => clearInterval(interval);
-}, [fetchLeaderboard]);
+      setError("");
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Something went wrong"
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void fetchLeaderboard();
+
+    const interval = setInterval(() => {
+      void fetchLeaderboard();
+    }, 5000);
+
+    return () => clearInterval(interval);
+  }, [fetchLeaderboard]);
 
   return (
     <section className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
