@@ -23,6 +23,11 @@ const GROQ_API_URL =
 const GROQ_MODEL =
   process.env.GROQ_MODEL || "openai/gpt-oss-20b";
 
+// Keep commentary requests under the model's RPM quota.
+// This is per server process.
+const AI_COMMENTARY_INTERVAL_MS = 8000;
+let lastAICommentaryRequestAt = 0;
+
 const createFallbackCommentary = (
   input: CommentaryInput
 ): string => {
@@ -66,6 +71,16 @@ export const generateBallCommentary = async (
     return fallback;
   }
 
+  const now = Date.now();
+
+  // Skip AI if the last request was too recent.
+  // Fallback commentary is returned immediately.
+  if (now - lastAICommentaryRequestAt < AI_COMMENTARY_INTERVAL_MS) {
+    return fallback;
+  }
+
+  lastAICommentaryRequestAt = now;
+
   try {
     const response = await fetch(GROQ_API_URL, {
       method: "POST",
@@ -103,10 +118,16 @@ Do not output markdown, labels, or multiple alternatives.
     if (!response.ok) {
       const errorText = await response.text();
 
-      console.error("[AI Commentary] Groq API error:", {
-        status: response.status,
-        response: errorText,
-      });
+      if (response.status === 429) {
+        console.warn(
+          "[AI Commentary] Groq rate limit reached. Using fallback commentary."
+        );
+      } else {
+        console.error("[AI Commentary] Groq API error:", {
+          status: response.status,
+          response: errorText,
+        });
+      }
 
       return fallback;
     }
